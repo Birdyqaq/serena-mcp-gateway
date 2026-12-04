@@ -89,3 +89,11 @@ serena-mcp --config ./projects.json
 从源码全局安装时，可运行 `./install.sh --no-tunnel` 或 `./install.ps1 --no-tunnel`。安装脚本使用同一套依赖检查，接受 `--no-auto-install` 和 `--allow-remote-install`。
 
 > **VPN / TUN 模式提示**：如果开启了 VPN 的 TUN 模式导致 `cloudflared` 报 `429` 或无法建立隧道，请在 VPN 规则中将 `cloudflared` 进程或 `*.trycloudflare.com`、`*.argotunnel.com` 设为 `DIRECT`（直连），也可使用 `--tunnel-direct`、切换代理节点、`CLOUDFLARE_TUNNEL_TOKEN`（自有 Named Tunnel）或 `serena-mcp --no-tunnel`。
+
+---
+
+## 四、安全考量
+
+- **Token 与授权有效期**：未指定时每次启动随机生成高强度 Bearer Token；OAuth 2.1 强制使用 PKCE（`S256`），Access Token 与动态注册客户端有效期均为 **8 小时**，过期后返回 `401` 触发重新授权。固定令牌请通过环境变量 `MCP_TOKEN`（≥32 字符）传入，Named Tunnel 请使用 `CLOUDFLARE_TUNNEL_TOKEN`，避免暴露在命令行历史或进程列表中。
+- **网络与代理隔离**：Serena 与 OAuth 代理均仅监听 `127.0.0.1`；代理转发前会剥离 `authorization`、`cookie`、`cf-*`、`x-forwarded-*`、`forwarded` 等请求头；`/oauth/authorize` 启用 `HttpOnly` + `SameSite=Strict` + 参数绑定 CSRF 校验、CSP、`X-Frame-Options: DENY` 及失败认证限流。
+- **最小权限与供应链校验**：开启公网隧道时建议传入具体项目目录（项目锁定模式），避免全局模式暴露本机其他目录；默认固定上游 Serena `v2.1.0` 的 40 位 commit SHA；自动安装 `cloudflared` 强制核对预置 SHA-256，远端 `uv` 安装脚本默认禁用（需显式 `--allow-remote-install`）。
