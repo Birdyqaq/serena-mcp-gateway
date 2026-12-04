@@ -1,0 +1,10 @@
+projects.json
+.env
+.env.*
+*.log
+*.tgz
+.DS_Store
+node_modules/
+.npmrc
+*.pem
+*.key

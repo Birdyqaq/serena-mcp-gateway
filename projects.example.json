@@ -1,0 +1,4 @@
+{
+  "frontend": "~/projects/my-frontend",
+  "backend": "~/projects/my-backend"
+}
