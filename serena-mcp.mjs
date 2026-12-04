@@ -436,6 +436,9 @@ async function main() {
   const routes = [];
 
   if (!opts.token) console.log(`本次会话 Bearer Token: ${token}`);
+  console.log(`[Start] serena-mcp-gateway v${PKG_VERSION}`);
+  console.log('[Auth] OAuth 授权 Access Token 有效期为 8 小时，过期后重新授权即可。');
+  console.log('[Auth] OAuth 授权 Access Token 有效期为 8 小时，过期后重新授权即可。');
 
   if (opts.projects.length === 0) {
     console.log('[Mode] 全局多项目模式（可在对话中随时指定/切换项目路径）');
@@ -511,6 +514,7 @@ async function main() {
           masterToken: token,
           routes,
           trustProxy: !opts.noTunnel,
+          publicOrigin: opts.tunnelUrl,
         });
         break;
       } catch (error) {
@@ -544,6 +548,7 @@ async function main() {
 
   const cfEnv = { ...childEnv };
   delete cfEnv.CLOUDFLARE_TUNNEL_TOKEN;
+  delete cfEnv.TUNNEL_TOKEN;
   if (opts.tunnelDirect) {
     for (const key of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy']) {
       delete cfEnv[key];
@@ -552,8 +557,11 @@ async function main() {
   }
 
   const useNamedTunnel = Boolean(opts.tunnelToken);
+  if (useNamedTunnel) {
+    cfEnv.TUNNEL_TOKEN = opts.tunnelToken;
+  }
   const cfArgs = useNamedTunnel
-    ? ['tunnel', '--protocol', 'http2', 'run', '--token', opts.tunnelToken]
+    ? ['tunnel', '--protocol', 'http2', 'run']
     : ['tunnel', '--protocol', 'http2', '--url', `http://127.0.0.1:${proxyPort}`];
 
   console.log(

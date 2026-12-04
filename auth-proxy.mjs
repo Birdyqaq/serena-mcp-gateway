@@ -9,7 +9,8 @@ const MAX_ACCESS_TOKENS = 50;
 const MAX_CSRF_TOKENS = 100;
 const AUTH_CODE_TTL_MS = 5 * 60 * 1000;
 const CSRF_TTL_MS = 10 * 60 * 1000;
-const ACCESS_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+const ACCESS_TOKEN_TTL_HOURS = 8;
+const ACCESS_TOKEN_TTL_MS = ACCESS_TOKEN_TTL_HOURS * 60 * 60 * 1000;
 const RATE_WINDOW_MS = 5 * 60 * 1000;
 const MAX_FAILED_AUTH = 10;
 
@@ -41,10 +42,16 @@ function getClientKey(req, trustProxy) {
   return (ip && isIP(ip) ? ip : req.socket.remoteAddress) || 'unknown';
 }
 
-function getOrigin(req, listenPort, trustProxy) {
-  const host = req.headers.host;
-  if (trustProxy && /^[a-z0-9-]+\.trycloudflare\.com$/i.test(host || '')) {
-    return `https://${host.toLowerCase()}`;
+function getOrigin(req, listenPort, trustProxy, publicOrigin = '') {
+  const host = (req.headers.host || '').toLowerCase();
+  if (trustProxy) {
+    if (publicOrigin) {
+      const publicHost = new URL(publicOrigin).host.toLowerCase();
+      if (host === publicHost) return publicOrigin;
+    }
+    if (/^[a-z0-9-]+\.trycloudflare\.com$/i.test(host)) {
+      return `https://${host}`;
+    }
   }
   return `http://127.0.0.1:${listenPort}`;
 }
@@ -148,12 +155,21 @@ export function startAuthProxy({
   masterToken,
   routes,
   trustProxy = false,
+  publicOrigin = '',
 }) {
   if (!masterToken || masterToken.length < 32) {
     throw new Error('MCP_TOKEN must be at least 32 characters.');
   }
   if (!Array.isArray(routes) || routes.length === 0) {
     throw new Error('At least one target route is required.');
+  }
+  let normalizedPublicOrigin = '';
+  if (publicOrigin) {
+    const parsed = new URL(publicOrigin);
+    if (parsed.protocol !== 'https:') {
+      throw new Error('publicOrigin must use https://');
+    }
+    normalizedPublicOrigin = parsed.origin;
   }
 
   const registeredClients = new Map();
@@ -216,7 +232,7 @@ export function startAuthProxy({
 
   const grantFields = ['client_id', 'redirect_uri', 'state', 'code_challenge', 'code_challenge_method'];
   const server = http.createServer(async (req, res) => {
-    const origin = getOrigin(req, server.address().port, trustProxy);
+    const origin = getOrigin(req, server.address().port, trustProxy, normalizedPublicOrigin);
     let url;
     try {
       url = new URL(req.url || '/', origin);
@@ -347,7 +363,7 @@ input,button{width:100%;padding:10px;margin-top:12px;box-sizing:border-box;borde
 button{background:#1a73e8;color:#fff;border:none;font-weight:600;cursor:pointer}</style></head>
 <body><form method="POST" action="/oauth/authorize">
 <h3 style="margin:0 0 8px">授权访问本地 Serena MCP</h3>
-<p style="margin:0;font-size:13px;color:#57606a">粘贴终端打印的本次会话 Token 完成验证：</p>
+<p style="margin:0;font-size:13px;color:#57606a">粘贴终端打印的本次会话 Token 完成验证（授权有效期 ${ACCESS_TOKEN_TTL_HOURS} 小时）：</p>
 <p style="overflow-wrap:anywhere">回调地址：${escapeHtml(q.get('redirect_uri'))}</p>
 <input type="password" name="token" placeholder="粘贴 MCP Token" required autofocus />
 <input type="hidden" name="csrf_token" value="${escapeHtml(csrf)}" />

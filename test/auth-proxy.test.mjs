@@ -57,6 +57,7 @@ try {
   const cookie = page.headers.get('set-cookie').split(';')[0];
   const pageBody = await page.text();
   assert.ok(pageBody.includes(redirect));
+  assert.ok(pageBody.includes('8 小时'));
   const csrf = pageBody.match(/name="csrf_token" value="([^"]+)"/)[1];
   const form = { ...params, csrf_token: csrf, token: masterToken };
   assert.equal((await submit('/oauth/authorize', { ...form, client_id: 'fake' }, { cookie })).status, 400);
@@ -72,7 +73,8 @@ try {
   ]) assert.equal((await submit('/oauth/token', { ...exchange, ...overrides })).status, 400);
   const exchanged = await submit('/oauth/token', exchange);
   assert.equal(exchanged.status, 200);
-  const { access_token: accessToken } = await exchanged.json();
+  const { access_token: accessToken, expires_in: expiresIn } = await exchanged.json();
+  assert.equal(expiresIn, 8 * 60 * 60);
   assert.equal((await submit('/oauth/token', exchange)).status, 400);
 
   const preflight = await request('/mcp', { method: 'OPTIONS' });
@@ -112,6 +114,55 @@ try {
     assert.equal(denied.status, i < 9 ? 401 : 429);
   }
   console.log('PASS: OAuth binding, PKCE, replay, UTF-8 splitting, headers, CORS, local spoofing and rate limits');
+
+  const publicOrigin = 'https://mcp.example.com';
+  const tunnelProxy = await startAuthProxy({
+    listenPort: 0,
+    masterToken,
+    routes: [{ prefix: '', targetPort: backend.address().port }],
+    trustProxy: true,
+    publicOrigin,
+  });
+  try {
+    const tunnelBase = 'http://127.0.0.1:' + tunnelProxy.address().port;
+    const tunnelMeta = await new Promise((done, reject) => {
+      const req = http.request(tunnelBase + '/.well-known/oauth-authorization-server', {
+        headers: { host: 'mcp.example.com' },
+      }, (res) => {
+        let data = '';
+        res.on('data', (chunk) => { data += chunk; });
+        res.on('end', () => done(JSON.parse(data)));
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    assert.equal(tunnelMeta.issuer, publicOrigin);
+
+    const reg = await fetch(tunnelBase + '/oauth/register', {
+      method: 'POST',
+      body: JSON.stringify({ redirect_uris: [redirect] }),
+    });
+    const { client_id: tunnelClientId } = await reg.json();
+    const authRes = await new Promise((done, reject) => {
+      const query = new URLSearchParams({
+        client_id: tunnelClientId, redirect_uri: redirect, response_type: 'code',
+        code_challenge: challenge, code_challenge_method: 'S256',
+      });
+      const req = http.request(`${tunnelBase}/oauth/authorize?${query}`, {
+        headers: { host: 'mcp.example.com' },
+      }, (res) => {
+        res.resume();
+        done(res.headers['set-cookie']);
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    assert.ok(Array.isArray(authRes) && authRes[0].includes('; Secure'));
+    console.log('PASS: custom publicOrigin issuer and Secure cookie');
+  } finally {
+    tunnelProxy.closeAllConnections();
+    tunnelProxy.close();
+  }
 } finally {
   server.closeAllConnections();
   backend.closeAllConnections();
