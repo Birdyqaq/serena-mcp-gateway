@@ -74,12 +74,18 @@ serena-mcp --config ./projects.json
 | `-p, --port <port>` | 起始本地端口（默认 `9121`，被占用会自动顺延） |
 | `-t, --token <token>` | 指定固定 Bearer Token（至少 32 位；默认每次随机生成） |
 | `--context <name>` | 传给 Serena 的 `--context`（默认 `claude-code`） |
-| `--serena-ref <ref>` | 默认使用上游 `v2.1.0`，可指定其他 release tag 或完整 40 位 commit SHA |
+| `--serena-ref <ref>` | 默认使用上游 `v2.1.0` 固定 commit SHA（已缓存时跳过远程 `git fetch`），可指定其他 release tag 或完整 40 位 commit SHA |
+| `--timeout <sec>` | 等待 Serena 就绪的超时秒数（默认 `300`） |
 | `--allow-remote-install` | 允许在需要时下载并执行 astral.sh 的 uv 安装脚本 |
 | `--no-tunnel` | 仅启动本地 Serena + OAuth 代理，不启动 `cloudflared` |
+| `--tunnel-direct` | 启动 `cloudflared` 时清除代理环境变量（直连模式） |
+| `--tunnel-token <token>` | 使用 Cloudflare Named Tunnel Token（建议通过 `CLOUDFLARE_TUNNEL_TOKEN` 环境变量传入，彻底避开临时隧道 429 限流） |
+| `--tunnel-url <url>` | 配合 `--tunnel-token` 指定你的公网 `https://` 域名（也可用 `CLOUDFLARE_TUNNEL_URL`） |
 | `--setup` | 仅检查并自动安装缺失依赖（`uvx` / `cloudflared`），可结合 `--no-tunnel` 仅检查本地模式依赖 |
 | `--no-auto-install` | 缺依赖时仅提示手动命令，不自动安装 |
 | `-v, --version` | 查看版本 |
 | `-h, --help` | 查看帮助 |
 
 从源码全局安装时，可运行 `./install.sh --no-tunnel` 或 `./install.ps1 --no-tunnel`。安装脚本使用同一套依赖检查，接受 `--no-auto-install` 和 `--allow-remote-install`。
+
+> **VPN / TUN 模式提示**：如果开启了 VPN 的 TUN 模式导致 `cloudflared` 报 `429` 或无法建立隧道，请在 VPN 规则中将 `cloudflared` 进程或 `*.trycloudflare.com`、`*.argotunnel.com` 设为 `DIRECT`（直连），也可使用 `--tunnel-direct`、切换代理节点、`CLOUDFLARE_TUNNEL_TOKEN`（自有 Named Tunnel）或 `serena-mcp --no-tunnel`。

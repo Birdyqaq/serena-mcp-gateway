@@ -343,11 +343,16 @@ export async function ensureDependencies({
   }
 
   if (missing.includes('cloudflared')) {
-    const ok = await installCloudflared();
-    if (ok) {
-      console.log('[Setup] cloudflared 安装成功！');
-    } else {
-      console.error('[Setup] cloudflared 自动安装失败。');
+    try {
+      const ok = await installCloudflared();
+      if (ok) {
+        console.log('[Setup] cloudflared 安装成功！');
+      } else {
+        console.error('[Setup] cloudflared 自动安装失败。');
+      }
+    } catch (error) {
+      console.error(`[Setup] cloudflared 自动安装失败: ${error.message}`);
+      console.error('[Hint] 若仅在本机使用，可改用 --no-tunnel 跳过 cloudflared。');
     }
   }
 
