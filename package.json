@@ -1,11 +1,11 @@
 {
   "name": "serena-mcp-gateway",
-  "version": "1.3.3",
+  "version": "1.3.5",
   "description": "Cross-platform Serena MCP launcher with OAuth 2.1 proxy, Cloudflare Tunnel, and multi-project parallel routing",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "serena-mcp": "./serena-mcp.mjs"
+    "serena-mcp": "serena-mcp.mjs"
   },
   "engines": {
     "node": ">=18.0.0"

@@ -22,35 +22,35 @@ const PKG_VERSION = JSON.parse(
 
 function printHelp() {
   console.log(`
-Serena MCP Gateway (跨平台单项目 / 多项目并行启动器)
+Serena MCP Gateway (跨平台单项目 / 多项目并行启动器 | Cross-platform Single/Multi-Project Launcher)
 
-用法:
-  serena-mcp                                   全局模式（未锁定项目，端口 /mcp）
-  serena-mcp <项目目录>                        单项目模式（端点 /mcp）
-  serena-mcp <目录1> <目录2> [...]             多项目并行（同隧道按 /p/<名称>/mcp 分流）
-  serena-mcp web=<目录1> api=<目录2>           多项目并行并自定义路由名
-  serena-mcp --config <projects.json>          从 JSON 配置文件批量并行启动
+用法 / Usage:
+  serena-mcp                                   全局模式 / Global mode (endpoint: /mcp)
+  serena-mcp <项目目录>                        单项目模式 / Single-project mode (endpoint: /mcp)
+  serena-mcp <目录1> <目录2> [...]             多项目并行 / Multi-project (/p/<name>/mcp)
+  serena-mcp web=<目录1> api=<目录2>           自定义路由名 / Custom route aliases
+  serena-mcp --config <projects.json>          从 JSON 批量启动 / Load projects from JSON
 
-选项:
-  -c, --config <path>    项目配置 JSON（支持数组或 {"别名": "路径"} 对象）
-  -p, --port <number>    起始本地端口（默认 9121，冲突时自动顺延，支持多终端并行）
-  -t, --token <token>    自定义 Bearer Token（>=32 字符；默认每次随机生成）
-      --serena-ref <ref>  Serena release tag 或完整 40 位 commit SHA（默认 v2.1.0 固定 SHA）
-      --timeout <sec>     等待 Serena 就绪的超时秒数（默认 300）
-      --allow-remote-install  允许执行 uv 官方远端安装脚本
-      --context <name>   传给 Serena 的 --context（默认 claude-code）
-      --no-tunnel        仅启动本地 Serena + OAuth 代理，不启动 cloudflared
-      --tunnel-direct    启动 cloudflared 时清除代理环境变量（直连模式）
-      --tunnel-token <t> 使用 Cloudflare Named Tunnel Token（建议用 CLOUDFLARE_TUNNEL_TOKEN 环境变量，避开 429）
-      --tunnel-url <url> 配合 --tunnel-token 指定公网 HTTPS 域名（如 https://mcp.example.com）
-      --setup            仅检查并自动安装缺失依赖（uvx / cloudflared），不启动服务
-      --no-auto-install  缺依赖时仅提示手动安装命令，不自动安装
-  -v, --version          显示当前版本号
-  -h, --help             显示帮助信息
+选项 / Options:
+  -c, --config <path>       项目配置 JSON / Project config JSON (array or {"alias": "path"})
+  -p, --port <number>       起始本地端口 / Starting local port (default: 9121, auto-increments)
+  -t, --token <token>       自定义 Bearer Token (>=32 chars; default: random per session)
+      --serena-ref <ref>    Serena release tag 或 40 位 SHA / Release tag or 40-char commit SHA
+      --timeout <sec>       等待 Serena 就绪超时秒数 / Startup timeout in seconds (default: 300)
+      --allow-remote-install 允许执行 uv 官方远端安装脚本 / Allow official uv remote install script
+      --context <name>      传给 Serena 的 --context / Serena --context (default: claude-code)
+      --no-tunnel           仅本地模式，不启动 cloudflared / Local only, skip cloudflared
+      --tunnel-direct       清除 cloudflared 代理环境变量 / Clear proxy env vars for cloudflared
+      --tunnel-token <t>    Cloudflare Named Tunnel Token (prefer CLOUDFLARE_TUNNEL_TOKEN)
+      --tunnel-url <url>    配合 --tunnel-token 指定公网 HTTPS 域名 / Public HTTPS URL for Named Tunnel
+      --setup               仅检查并安装缺失依赖 / Check and install dependencies only
+      --no-auto-install     缺依赖时不自动安装 / Show manual install instructions only
+  -v, --version             显示版本号 / Show version
+  -h, --help                显示帮助信息 / Show help
 
-多终端并行:
-  直接在不同终端分别运行 serena-mcp <目录A> 与 serena-mcp <目录B> 即可，
-  端口会自动避让，互不冲突。
+多终端并行 / Multiple Terminals:
+  可在不同终端分别运行 serena-mcp <目录A> 与 serena-mcp <目录B>，端口会自动避让。
+  Run serena-mcp <dirA> and serena-mcp <dirB> in separate terminals; ports are allocated automatically.
 `.trim());
 }
 
@@ -83,7 +83,9 @@ function parseProjectSpec(spec) {
   }
   const resolved = path.resolve(expandHome(rawPath));
   if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
-    throw new Error(`项目目录不存在或不是文件夹: ${rawPath} (解析为 ${resolved})`);
+    throw new Error(
+      `项目目录不存在或不是文件夹: ${rawPath} (解析为 ${resolved}) / Project directory not found: ${resolved}`
+    );
   }
   const baseName = alias || path.basename(resolved);
   return {
@@ -96,7 +98,7 @@ function parseProjectSpec(spec) {
 function loadConfigProjects(configPath) {
   const resolved = path.resolve(expandHome(configPath));
   if (!fs.existsSync(resolved)) {
-    throw new Error(`配置文件不存在: ${resolved}`);
+    throw new Error(`配置文件不存在: ${resolved} / Config file not found: ${resolved}`);
   }
   const raw = JSON.parse(fs.readFileSync(resolved, 'utf8'));
   const specs = [];
@@ -116,7 +118,9 @@ function loadConfigProjects(configPath) {
       }
     }
   } else {
-    throw new Error('配置文件格式应为路径数组或 {"别名": "路径"} 对象');
+    throw new Error(
+      '配置文件格式应为路径数组或 {"别名": "路径"} 对象 / Config file must be a JSON array or {"alias": "path"} object'
+    );
   }
   return specs;
 }
@@ -141,7 +145,9 @@ function parseArgs(argv) {
   };
 
   function readValue(flag, value) {
-    if (!value || value.startsWith('-')) throw new Error(`${flag} 需要指定参数值`);
+    if (!value || value.startsWith('-')) {
+      throw new Error(`${flag} 需要指定参数值 / Missing value for ${flag}`);
+    }
     return value;
   }
 
@@ -157,13 +163,11 @@ function parseArgs(argv) {
       opts.tunnelDirect = true;
     } else if (arg === '--tunnel-token') {
       opts.tunnelToken = readValue(arg, argv[++i]);
-      console.warn('[Security] 命令行 Tunnel Token 可能出现在历史记录中，建议使用 CLOUDFLARE_TUNNEL_TOKEN 环境变量。');
+      console.warn(
+        '[Security] 命令行 Tunnel Token 可能出现在历史记录中，建议使用 CLOUDFLARE_TUNNEL_TOKEN 环境变量。 / CLI Tunnel Token may be saved in shell history; prefer CLOUDFLARE_TUNNEL_TOKEN.'
+      );
     } else if (arg === '--tunnel-url') {
-      const rawUrl = readValue(arg, argv[++i]).replace(/\/+$/, '');
-      if (!/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(rawUrl)) {
-        throw new Error(`无效 --tunnel-url（需为 https:// 域名）: ${rawUrl}`);
-      }
-      opts.tunnelUrl = rawUrl;
+      opts.tunnelUrl = readValue(arg, argv[++i]);
     } else if (arg === '--setup') {
       opts.setup = true;
     } else if (arg === '--no-auto-install') {
@@ -171,12 +175,14 @@ function parseArgs(argv) {
     } else if (arg === '-p' || arg === '--port') {
       const val = Number(readValue(arg, argv[++i]));
       if (!Number.isInteger(val) || val < 1024 || val > 65535) {
-        throw new Error(`无效端口号: ${argv[i]}`);
+        throw new Error(`无效端口号: ${argv[i]} / Invalid port number: ${argv[i]}`);
       }
       opts.basePort = val;
     } else if (arg === '-t' || arg === '--token') {
       opts.token = readValue(arg, argv[++i]);
-      console.warn('[Security] 命令行 Token 可能出现在历史记录或进程列表中，建议使用 MCP_TOKEN 环境变量。');
+      console.warn(
+        '[Security] 命令行 Token 可能出现在历史记录或进程列表中，建议使用 MCP_TOKEN 环境变量。 / CLI Token may appear in shell history or process list; prefer MCP_TOKEN.'
+      );
     } else if (arg === '--context') {
       opts.context = readValue(arg, argv[++i]);
     } else if (arg === '--allow-remote-install') {
@@ -184,22 +190,41 @@ function parseArgs(argv) {
     } else if (arg === '--timeout') {
       const val = Number(readValue(arg, argv[++i]));
       if (!Number.isInteger(val) || val < 10 || val > 3600) {
-        throw new Error(`无效超时时间（需 10~3600 秒）: ${argv[i]}`);
+        throw new Error(
+          `无效超时时间（需 10~3600 秒）: ${argv[i]} / Invalid timeout (must be 10-3600 seconds): ${argv[i]}`
+        );
       }
       opts.startupTimeoutSec = val;
     } else if (arg === '--serena-ref') {
       opts.serenaRef = readValue(arg, argv[++i]);
       if (!/^(?:[0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?)$/i.test(opts.serenaRef)) {
-        throw new Error('--serena-ref 需要 release tag 或完整 40 位 commit SHA');
+        throw new Error(
+          '--serena-ref 需要 release tag 或完整 40 位 commit SHA / --serena-ref must be a release tag or 40-char commit SHA'
+        );
       }
     } else if (arg === '-c' || arg === '--config') {
       const cfgPath = readValue(arg, argv[++i]);
       opts.projects.push(...loadConfigProjects(cfgPath));
     } else if (arg.startsWith('-')) {
-      throw new Error(`未知参数: ${arg}（使用 --help 查看用法）`);
+      throw new Error(`未知参数: ${arg}（使用 --help 查看用法） / Unknown option: ${arg} (use --help)`);
     } else {
       opts.projects.push(parseProjectSpec(arg));
     }
+  }
+
+  if (opts.tunnelUrl) {
+    opts.tunnelUrl = opts.tunnelUrl.replace(/\/+$/, '');
+    if (!/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(opts.tunnelUrl)) {
+      throw new Error(
+        `无效 --tunnel-url / CLOUDFLARE_TUNNEL_URL（需为 https:// 域名）: ${opts.tunnelUrl} / Invalid tunnel URL (must be https:// origin): ${opts.tunnelUrl}`
+      );
+    }
+  }
+
+  if (!opts.help && !opts.version && !opts.setup && !opts.noTunnel && opts.tunnelToken && !opts.tunnelUrl) {
+    throw new Error(
+      '使用 --tunnel-token / CLOUDFLARE_TUNNEL_TOKEN 时必须同时提供 --tunnel-url / CLOUDFLARE_TUNNEL_URL（需为 https:// 公网域名）。 / --tunnel-url (or CLOUDFLARE_TUNNEL_URL) is required when using a Named Tunnel token.'
+    );
   }
 
   const usedSlugs = new Set();
@@ -227,27 +252,61 @@ function isPortFree(port) {
 
 const portLockDir = path.join(os.homedir(), '.serena-mcp', 'ports');
 
+function isProcessAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code !== 'ESRCH';
+  }
+}
+
+function tryAcquirePortLock(lockPath) {
+  const payload = `${process.pid}\n`;
+  try {
+    fs.writeFileSync(lockPath, payload, { mode: 0o600, flag: 'wx' });
+    return true;
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    let existingPid = NaN;
+    try {
+      existingPid = Number.parseInt(fs.readFileSync(lockPath, 'utf8').trim(), 10);
+    } catch {
+      // Unreadable or legacy directory; treat as stale if removable
+    }
+    if (isProcessAlive(existingPid)) return false;
+    try {
+      fs.rmSync(lockPath, { recursive: true, force: true });
+      fs.writeFileSync(lockPath, payload, { mode: 0o600, flag: 'wx' });
+      return true;
+    } catch (retryError) {
+      if (retryError.code === 'EEXIST') return false;
+      throw retryError;
+    }
+  }
+}
+
 async function allocateFreePort(startPort, locks) {
   fs.mkdirSync(portLockDir, { recursive: true, mode: 0o700 });
   for (let port = startPort; port <= 65535; port++) {
-    const lock = path.join(portLockDir, String(port));
-    try {
-      fs.mkdirSync(lock, { mode: 0o700 });
-    } catch (error) {
-      if (error.code === 'EEXIST') continue;
-      throw error;
-    }
+    const lock = path.join(portLockDir, `${port}.lock`);
+    if (!tryAcquirePortLock(lock)) continue;
     locks.set(port, lock);
     if (await isPortFree(port)) return port;
     releasePort(port, locks);
   }
-  throw new Error('无法找到可用的本地端口');
+  throw new Error('无法找到可用的本地端口 / Unable to find an available local port');
 }
 
 function releasePort(port, locks) {
   const lock = locks.get(port);
   if (lock) {
-    fs.rmdirSync(lock);
+    try {
+      fs.rmSync(lock, { force: true });
+    } catch {
+      // ignore
+    }
     locks.delete(port);
   }
 }
@@ -259,7 +318,7 @@ function waitForPort(port, label, child, timeoutMs = DEFAULT_STARTUP_TIMEOUT_SEC
     const hintTimer = setTimeout(() => {
       if (!settled) {
         console.log(
-          `[Wait] 仍在等待 Serena [${label}] 就绪（若首次运行正在下载依赖，可能需要 1~3 分钟）...`
+          `[Wait] 仍在等待 Serena [${label}] 就绪（首次运行下载依赖可能需要 1~3 分钟）... / Still waiting for Serena [${label}] (first run may take 1-3 min)...`
         );
       }
     }, 15_000);
@@ -274,7 +333,11 @@ function waitForPort(port, label, child, timeoutMs = DEFAULT_STARTUP_TIMEOUT_SEC
       if (!settled) {
         settled = true;
         cleanup();
-        reject(new Error(`Serena [${label}] 在就绪前意外退出 (code=${code})`));
+        reject(
+          new Error(
+            `Serena [${label}] 在就绪前意外退出 (code=${code}) / Serena [${label}] exited before ready (code=${code})`
+          )
+        );
       }
     };
     const onError = (error) => {
@@ -304,7 +367,8 @@ function waitForPort(port, label, child, timeoutMs = DEFAULT_STARTUP_TIMEOUT_SEC
           reject(
             new Error(
               `等待 Serena [${label}] (端口 ${port}) 就绪超时（${Math.round(timeoutMs / 1000)}s）。` +
-                '若开了 VPN TUN 模式或首次拉取较慢，可尝试关闭 TUN、使用 --timeout 600 或 --no-tunnel。'
+                '若开了 VPN TUN 模式或首次拉取较慢，可尝试关闭 TUN、使用 --timeout 600 或 --no-tunnel。 / ' +
+                `Timed out waiting for Serena [${label}] on port ${port} (${Math.round(timeoutMs / 1000)}s). Try --timeout 600 or --no-tunnel.`
             )
           );
           return;
@@ -361,7 +425,7 @@ async function main() {
   try {
     opts = parseArgs(process.argv.slice(2));
   } catch (err) {
-    console.error(`[参数错误] ${err.message}`);
+    console.error(`[参数错误 / Argument Error] ${err.message}`);
     process.exit(1);
   }
 
@@ -383,7 +447,7 @@ async function main() {
       autoInstall: !opts.noAutoInstall,
       allowRemoteInstall: opts.allowRemoteInstall,
     });
-    console.log('\n[OK] 所需依赖均已就绪。');
+    console.log('\n[OK] 所需依赖均已就绪。 / All required dependencies are ready.');
     process.exit(0);
   }
 
@@ -395,7 +459,9 @@ async function main() {
 
   const token = opts.token || crypto.randomBytes(24).toString('hex');
   if (token.length < 32) {
-    console.error('[参数错误] MCP_TOKEN 长度必须 >= 32 个字符');
+    console.error(
+      '[参数错误 / Argument Error] MCP_TOKEN 长度必须 >= 32 个字符 / MCP_TOKEN must be at least 32 characters'
+    );
     process.exit(1);
   }
 
@@ -409,7 +475,7 @@ async function main() {
   const shutdown = async (exitCode = 0) => {
     if (shuttingDown) return;
     shuttingDown = true;
-    console.log('\n[Shutdown] 正在停止所有 Serena 实例与隧道...');
+    console.log('\n[Shutdown] 正在停止所有 Serena 实例与隧道... / Stopping all Serena instances and tunnel...');
     if (proxyServer) {
       try {
         proxyServer.close();
@@ -435,18 +501,24 @@ async function main() {
 
   const routes = [];
 
-  if (!opts.token) console.log(`本次会话 Bearer Token: ${token}`);
   console.log(`[Start] serena-mcp-gateway v${PKG_VERSION}`);
-  console.log('[Auth] OAuth 授权 Access Token 有效期为 8 小时，过期后重新授权即可。');
-  console.log('[Auth] OAuth 授权 Access Token 有效期为 8 小时，过期后重新授权即可。');
+  console.log(
+    '[Auth] OAuth 授权 Access Token 有效期 8 小时，过期后重新授权即可。 / OAuth access tokens are valid for 8 hours.'
+  );
 
   if (opts.projects.length === 0) {
-    console.log('[Mode] 全局多项目模式（可在对话中随时指定/切换项目路径）');
-    console.log('[Security] 提示：全局模式允许授权客户端访问本机任意项目，建议优先传入具体项目目录以遵循最小权限原则。');
+    console.log(
+      '[Mode] 全局多项目模式（可在对话中随时指定/切换项目路径） / Global mode (switch projects dynamically in chat)'
+    );
+    console.log(
+      '[Security] 提示：全局模式允许授权客户端访问本机任意项目，建议优先传入具体项目目录。 / Tip: Global mode allows access to any local project; prefer passing a specific project directory.'
+    );
   } else if (opts.projects.length === 1) {
-    console.log(`[Mode] 锁定单项目工作区: ${opts.projects[0].projectPath}`);
+    console.log(`[Mode] 锁定单项目工作区 / Single-project workspace: ${opts.projects[0].projectPath}`);
   } else {
-    console.log(`[Mode] 多项目并行模式（共 ${opts.projects.length} 个项目同时启动）`);
+    console.log(
+      `[Mode] 多项目并行模式（共 ${opts.projects.length} 个项目） / Multi-project mode (${opts.projects.length} projects)`
+    );
   }
 
   async function startTarget(target) {
@@ -474,7 +546,7 @@ async function main() {
     }
 
     console.log(
-      `[Start] 启动 Serena [${target.name}] -> 127.0.0.1:${port}${
+      `[Start] 启动 Serena / Starting Serena [${target.name}] -> 127.0.0.1:${port}${
         target.projectPath ? ` (${target.projectPath})` : ''
       }`
     );
@@ -493,7 +565,9 @@ async function main() {
     await waitForPort(port, target.name, child, opts.startupTimeoutSec * 1000);
     child.on('exit', (code, signal) => {
       if (shuttingDown) return;
-      console.error(`[Error] Serena [${target.name}] 已退出 (code=${code}, signal=${signal})`);
+      console.error(
+        `[Error] Serena [${target.name}] 已退出 / exited (code=${code}, signal=${signal})`
+      );
       void shutdown(1);
     });
     return { prefix, targetPort: port, name: target.name, projectPath: target.projectPath };
@@ -501,7 +575,9 @@ async function main() {
 
   let proxyPort;
   try {
-    console.log('[Wait] 等待所有 Serena 实例就绪（首次运行可能需要下载依赖）...');
+    console.log(
+      '[Wait] 等待所有 Serena 实例就绪（首次运行可能需要下载依赖）... / Waiting for Serena instances to become ready...'
+    );
     routes.push(...await Promise.all(targets.map(startTarget)));
     if (shuttingDown) return;
 
@@ -529,16 +605,29 @@ async function main() {
   }
 
   const printEndpoints = (baseUrl) => {
-    console.log('\n==================================================');
-    console.log('Serena MCP 已就绪，复制以下地址到客户端:');
-    console.log('--------------------------------------------------');
+    console.log('\n==============================================================');
+    console.log('Serena MCP 已就绪 / Serena MCP is ready');
+    console.log('--------------------------------------------------------------');
+    console.log('MCP 地址 / MCP Endpoint(s):');
     for (const r of routes) {
       const endpoint = `${baseUrl}${r.prefix}/mcp`;
-      const desc = r.projectPath ? `${r.name} (${r.projectPath})` : '全局模式';
+      const desc = r.projectPath
+        ? `${r.name} (${r.projectPath})`
+        : '全局模式 / Global Mode';
       console.log(`  • ${desc}`);
       console.log(`    ${endpoint}`);
     }
-    console.log('==================================================\n');
+    console.log('--------------------------------------------------------------');
+    console.log('验证 Token / Bearer Token:');
+    console.log(
+      opts.token
+        ? '  (已使用你指定的自定义 Token / Using your configured MCP_TOKEN or --token)'
+        : `  ${token}`
+    );
+    console.log('--------------------------------------------------------------');
+    console.log('提示 / Note: OAuth 授权有效期 8 小时，按 Ctrl+C 停止服务。');
+    console.log('             OAuth access token is valid for 8 hours. Press Ctrl+C to stop.');
+    console.log('==============================================================\n');
   };
 
   if (opts.noTunnel) {
@@ -553,7 +642,9 @@ async function main() {
     for (const key of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy']) {
       delete cfEnv[key];
     }
-    console.log('[Tunnel] 已启用 --tunnel-direct：已清除 cloudflared 代理环境变量（若开 TUN 请同时在代理软件中放行 DIRECT）。');
+    console.log(
+      '[Tunnel] 已启用 --tunnel-direct：已清除 cloudflared 代理环境变量（若开 TUN 请同时在代理软件中放行 DIRECT）。 / --tunnel-direct enabled: proxy env vars cleared for cloudflared.'
+    );
   }
 
   const useNamedTunnel = Boolean(opts.tunnelToken);
@@ -565,7 +656,7 @@ async function main() {
     : ['tunnel', '--protocol', 'http2', '--url', `http://127.0.0.1:${proxyPort}`];
 
   console.log(
-    `[Start] 启动 Cloudflare ${useNamedTunnel ? 'Named ' : ''}Tunnel -> http://127.0.0.1:${proxyPort}`
+    `[Start] 启动 Cloudflare ${useNamedTunnel ? 'Named ' : ''}Tunnel / Starting Cloudflare ${useNamedTunnel ? 'Named ' : ''}Tunnel -> http://127.0.0.1:${proxyPort}`
   );
   const cf = spawn('cloudflared', cfArgs, {
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -600,24 +691,29 @@ async function main() {
   cf.stdout.on('data', watchTunnelUrl);
   cf.stderr.on('data', watchTunnelUrl);
   cf.on('error', (error) => {
-    console.error(`[Error] cloudflared 启动失败: ${error.message}`);
+    console.error(`[Error] cloudflared 启动失败 / failed to start: ${error.message}`);
     void shutdown(1);
   });
   cf.on('exit', (code) => {
     if (!shuttingDown) {
-      console.error(`[Error] cloudflared 已退出 (code=${code})`);
+      console.error(`[Error] cloudflared 已退出 / exited (code=${code})`);
       if (tunnelRateLimited) {
         console.error(
-          '[Hint] Cloudflare 临时隧道触发 429 限流（通常是 VPN/TUN 节点共享出口 IP 请求过多所致）。\n' +
-            '       可选解决方式（无需关闭 TUN）：\n' +
-            '       1) 在代理规则中将 cloudflared / *.trycloudflare.com / *.argotunnel.com 设为 DIRECT（直连）；\n' +
-            '       2) 切换冷门代理节点或稍等 1~5 分钟重试（若走环境变量代理可加 --tunnel-direct）；\n' +
-            '       3) 使用自有 Cloudflare Named Tunnel（设置 CLOUDFLARE_TUNNEL_TOKEN 或 --tunnel-token）；\n' +
-            '       4) 仅本机使用时加 --no-tunnel。'
+          '[Hint] Cloudflare 临时隧道触发 429 限流（通常是 VPN/TUN 出口 IP 请求过多所致）。\n' +
+            '       Cloudflare Quick Tunnel hit 429 rate limit (often caused by shared VPN/TUN exit IPs).\n' +
+            '       可选解决方式 / Solutions:\n' +
+            '       1) 在代理规则中将 cloudflared / *.trycloudflare.com / *.argotunnel.com 设为 DIRECT；\n' +
+            '          Set cloudflared / *.trycloudflare.com / *.argotunnel.com to DIRECT in proxy rules;\n' +
+            '       2) 切换节点或稍等 1~5 分钟重试（环境变量代理可加 --tunnel-direct）；\n' +
+            '          Switch proxy node or retry in 1-5 min (try --tunnel-direct if using proxy env vars);\n' +
+            '       3) 使用自有 Named Tunnel（CLOUDFLARE_TUNNEL_TOKEN + CLOUDFLARE_TUNNEL_URL）；\n' +
+            '          Use your own Named Tunnel (CLOUDFLARE_TUNNEL_TOKEN + CLOUDFLARE_TUNNEL_URL);\n' +
+            '       4) 仅本机使用时加 --no-tunnel / Use --no-tunnel for local-only mode.'
         );
       } else if (!printedUrl) {
         console.error(
-          '[Hint] Cloudflare Tunnel 未能建立连接。若开启了 VPN TUN 模式，请在代理规则中将 cloudflared / *.trycloudflare.com / *.argotunnel.com 设为 DIRECT（直连），或尝试 --tunnel-direct / --no-tunnel。'
+          '[Hint] Cloudflare Tunnel 未能建立连接。若开启了 VPN TUN，请将 cloudflared / *.trycloudflare.com / *.argotunnel.com 设为 DIRECT，或尝试 --tunnel-direct / --no-tunnel。\n' +
+            '       Failed to establish Cloudflare Tunnel. Set cloudflared / *.trycloudflare.com / *.argotunnel.com to DIRECT in your VPN, or try --tunnel-direct / --no-tunnel.'
         );
       }
       shutdown(code || 1);

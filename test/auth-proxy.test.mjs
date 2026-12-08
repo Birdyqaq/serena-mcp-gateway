@@ -62,6 +62,11 @@ try {
   const form = { ...params, csrf_token: csrf, token: masterToken };
   assert.equal((await submit('/oauth/authorize', { ...form, client_id: 'fake' }, { cookie })).status, 400);
   assert.equal((await submit('/oauth/authorize', { ...form, state: 'modified' }, { cookie })).status, 403);
+  const wrongToken = await submit('/oauth/authorize', { ...form, token: 'wrong-token' }, { cookie });
+  assert.equal(wrongToken.status, 403);
+  const wrongBody = await wrongToken.text();
+  assert.ok(wrongBody.includes('Token 错误') && wrongBody.includes('Invalid Token'));
+  assert.ok(wrongBody.includes(`name="csrf_token" value="${csrf}"`));
   const approved = await submit('/oauth/authorize', form, { cookie });
   assert.equal(approved.status, 302);
   const code = new URL(approved.headers.get('location')).searchParams.get('code');
@@ -152,13 +157,16 @@ try {
         headers: { host: 'mcp.example.com' },
       }, (res) => {
         res.resume();
-        done(res.headers['set-cookie']);
+        done({ setCookie: res.headers['set-cookie'], csp: res.headers['content-security-policy'] });
       });
       req.on('error', reject);
       req.end();
     });
-    assert.ok(Array.isArray(authRes) && authRes[0].includes('; Secure'));
-    console.log('PASS: custom publicOrigin issuer and Secure cookie');
+    assert.ok(Array.isArray(authRes.setCookie) && authRes.setCookie[0].includes('; Secure'));
+    assert.match(authRes.csp, /default-src 'none'/);
+    assert.match(authRes.csp, /frame-ancestors 'none'/);
+    assert.ok(!authRes.csp.includes('form-action'), 'CSP must not set form-action which blocks cross-origin 302 redirects in Chrome');
+    console.log('PASS: custom publicOrigin issuer, Secure cookie and OAuth redirect CSP');
   } finally {
     tunnelProxy.closeAllConnections();
     tunnelProxy.close();

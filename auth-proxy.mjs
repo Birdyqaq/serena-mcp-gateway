@@ -316,6 +316,50 @@ export function startAuthProxy({
 
     // 4. OAuth Authorize Page (CSRF-protected, clickjacking-hardened, redirect_uri validated)
     if (pathname === '/oauth/authorize') {
+      const renderAuthorizePage = ({
+        csrf,
+        clientId,
+        redirectUri,
+        state,
+        codeChallenge,
+        codeChallengeMethod,
+        errorMessage = '',
+      }) => `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Serena MCP OAuth Authorization / 授权</title>
+<style>body{font-family:system-ui,-apple-system,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;background:#f6f8fa}
+form{background:#fff;padding:24px;border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,.08);width:380px;max-width:92vw}
+h3{margin:0 0 6px;font-size:17px}
+.sub{margin:0 0 12px;font-size:12px;color:#57606a;line-height:1.5}
+.cb{margin:0 0 8px;font-size:12px;color:#24292f;overflow-wrap:anywhere;background:#f6f8fa;padding:8px 10px;border-radius:6px}
+.err{margin:10px 0 0;padding:8px 10px;border-radius:6px;background:#ffebe9;color:#cf222e;font-size:12px;line-height:1.5}
+input,button{width:100%;padding:10px;margin-top:12px;box-sizing:border-box;border-radius:6px;border:1px solid #d0d7de;font-size:14px}
+button{background:#1a73e8;color:#fff;border:none;font-weight:600;cursor:pointer}</style></head>
+<body><form method="POST" action="/oauth/authorize">
+<h3>授权访问本地 Serena MCP<br><span style="font-size:13px;font-weight:500;color:#57606a">Authorize Local Serena MCP</span></h3>
+<p class="sub">粘贴终端打印的本次会话 Token 完成验证（授权有效期 ${ACCESS_TOKEN_TTL_HOURS} 小时）。<br>Paste the session Token printed in your terminal (valid for ${ACCESS_TOKEN_TTL_HOURS} hours).</p>
+<p class="cb"><strong>回调地址 / Callback:</strong><br>${escapeHtml(redirectUri)}</p>${
+        errorMessage ? `<p class="err">${escapeHtml(errorMessage)}</p>` : ''
+      }
+<input type="password" name="token" placeholder="粘贴 MCP Token / Paste MCP Token" required autofocus />
+<input type="hidden" name="csrf_token" value="${escapeHtml(csrf)}" />
+<input type="hidden" name="client_id" value="${escapeHtml(clientId)}" />
+<input type="hidden" name="redirect_uri" value="${escapeHtml(redirectUri)}" />
+<input type="hidden" name="state" value="${escapeHtml(state)}" />
+<input type="hidden" name="code_challenge" value="${escapeHtml(codeChallenge)}" />
+<input type="hidden" name="code_challenge_method" value="${escapeHtml(codeChallengeMethod)}" />
+<button type="submit">确认授权连接 / Approve Connection</button></form></body></html>`;
+
+      const authorizeSecurityHeaders = {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Frame-Options': 'DENY',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+        'Content-Security-Policy':
+          "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+      };
+
       if (req.method === 'GET') {
         const q = url.searchParams;
         if (!allowRequest(authorizationRequests, clientKey, 20)) {
@@ -345,41 +389,26 @@ export function startAuthProxy({
         ].join('; ');
 
         res.writeHead(200, {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'no-store',
-          'X-Frame-Options': 'DENY',
-          'X-Content-Type-Options': 'nosniff',
-          'Referrer-Policy': 'no-referrer',
-          'Content-Security-Policy':
-            "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+          ...authorizeSecurityHeaders,
           'Set-Cookie': cookieFlags,
         });
-        res.end(`<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Serena MCP OAuth 授权</title>
-<style>body{font-family:system-ui,-apple-system,sans-serif;display:flex;justify-content:center;align-items:center;height:100vh;margin:0;background:#f6f8fa}
-form{background:#fff;padding:24px;border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,.08);width:340px}
-input,button{width:100%;padding:10px;margin-top:12px;box-sizing:border-box;border-radius:6px;border:1px solid #d0d7de}
-button{background:#1a73e8;color:#fff;border:none;font-weight:600;cursor:pointer}</style></head>
-<body><form method="POST" action="/oauth/authorize">
-<h3 style="margin:0 0 8px">授权访问本地 Serena MCP</h3>
-<p style="margin:0;font-size:13px;color:#57606a">粘贴终端打印的本次会话 Token 完成验证（授权有效期 ${ACCESS_TOKEN_TTL_HOURS} 小时）：</p>
-<p style="overflow-wrap:anywhere">回调地址：${escapeHtml(q.get('redirect_uri'))}</p>
-<input type="password" name="token" placeholder="粘贴 MCP Token" required autofocus />
-<input type="hidden" name="csrf_token" value="${escapeHtml(csrf)}" />
-<input type="hidden" name="client_id" value="${escapeHtml(q.get('client_id') || '')}" />
-<input type="hidden" name="redirect_uri" value="${escapeHtml(q.get('redirect_uri') || '')}" />
-<input type="hidden" name="state" value="${escapeHtml(q.get('state') || '')}" />
-<input type="hidden" name="code_challenge" value="${escapeHtml(q.get('code_challenge') || '')}" />
-<input type="hidden" name="code_challenge_method" value="${escapeHtml(q.get('code_challenge_method'))}" />
-<button type="submit">确认授权连接</button></form></body></html>`);
+        res.end(
+          renderAuthorizePage({
+            csrf,
+            clientId: q.get('client_id') || '',
+            redirectUri: q.get('redirect_uri') || '',
+            state: q.get('state') || '',
+            codeChallenge: q.get('code_challenge') || '',
+            codeChallengeMethod: q.get('code_challenge_method') || '',
+          })
+        );
         return;
       }
 
       if (req.method === 'POST') {
         if (isRateLimited(clientKey)) {
           res.writeHead(429, { 'Content-Type': 'text/plain; charset=utf-8' });
-          res.end('尝试次数过多，请 5 分钟后再试。');
+          res.end('尝试次数过多，请 5 分钟后再试。\nToo many attempts. Please try again in 5 minutes.');
           return;
         }
 
@@ -388,7 +417,7 @@ button{background:#1a73e8;color:#fff;border:none;font-weight:600;cursor:pointer}
           form = new URLSearchParams(await readBody(req));
         } catch {
           res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
-          res.end('请求体无效。');
+          res.end('请求体无效。\nInvalid request body.');
           return;
         }
 
@@ -408,18 +437,29 @@ button{background:#1a73e8;color:#fff;border:none;font-weight:600;cursor:pointer}
           grantFields.some((field, index) => (form.get(field) || '') !== csrfRecord.grant[index])
         ) {
           res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-          res.end('授权页面已过期或校验失败，请刷新重试。');
+          res.end('授权页面已过期或校验失败，请回到客户端重新发起授权。\nAuthorization page expired or verification failed. Please restart authorization from your client.');
           return;
         }
 
-        csrfTokens.delete(formCsrf);
         const token = (form.get('token') || '').trim();
         if (!safeEqual(token, masterToken)) {
           recordFailure(clientKey);
-          res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-          res.end('Token 错误，请返回核对终端输出的 Token。');
+          // Keep CSRF token valid so the user can retry directly on this page without restarting OAuth.
+          res.writeHead(403, authorizeSecurityHeaders);
+          res.end(
+            renderAuthorizePage({
+              csrf: formCsrf,
+              clientId: form.get('client_id') || '',
+              redirectUri: form.get('redirect_uri') || '',
+              state: form.get('state') || '',
+              codeChallenge: form.get('code_challenge') || '',
+              codeChallengeMethod: form.get('code_challenge_method') || '',
+              errorMessage: 'Token 错误，请核对终端输出的 Token 后重试。 / Invalid Token. Please check the terminal output and try again.',
+            })
+          );
           return;
         }
+        csrfTokens.delete(formCsrf);
         clearFailures(clientKey);
 
         const redirectUriRaw = form.get('redirect_uri');
